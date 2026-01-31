@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Link-Hub Pro</title>
+    <!-- Firebase & Icons -->
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore-compat.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        :root { --bg: #0f172a; --sidebar: #1e293b; --primary: #6366f1; --text: #f8fafc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Poppins', sans-serif; }
+        
+        /* SCROLL FIX FOR MOBILE */
+        body { background-color: var(--bg); color: var(--text); height: 100vh; overflow-y: auto; }
+        
+        /* AUTH & DASHBOARD */
+        #auth-screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; background: #0f172a; z-index: 100; }
+        .auth-box { background: var(--sidebar); padding: 40px; border-radius: 20px; width: 90%; max-width: 400px; text-align: center; margin: 20px; }
+        input { width: 100%; padding: 12px; margin: 10px 0; background: #0f172a; border: 1px solid #334155; color: white; border-radius: 8px; outline: none; }
+        button { width: 100%; padding: 12px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; transition: 0.2s; }
+        .btn-primary { background: var(--primary); color: white; }
+        
+        /* FIXED: Removed duplicate display property */
+        #dashboard { display: flex; height: 100%; }
+        .editor-panel { width: 50%; padding: 30px; overflow-y: auto; border-right: 1px solid #334155; height: 100vh; }
+        .preview-panel { width: 50%; background: #000; display: flex; justify-content: center; align-items: center; height: 100vh; position: sticky; top: 0; }
+        
+        .phone-mockup { width: 320px; height: 650px; border: 12px solid #333; border-radius: 40px; overflow: hidden; background: #fff; position: relative; box-shadow: 0 0 20px rgba(0,0,0,0.5); }
+        .phone-screen { width: 100%; height: 100%; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        
+        .card { background: var(--sidebar); padding: 15px; border-radius: 10px; margin-bottom: 10px; }
+        .link-item { display: flex; gap: 10px; align-items: center; background: #0f172a; padding: 10px; border-radius: 8px; margin-bottom: 8px; }
+        
+        /* PUBLIC VIEW */
+        #public-view { display: none; width: 100%; min-height: 100vh; justify-content: center; background: #000; padding: 20px 0; }
+        .public-container { width: 100%; max-width: 480px; min-height: 100vh; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+
+        /* TOAST */
+        #toast { visibility: hidden; min-width: 250px; background-color: #333; color: #fff; text-align: center; border-radius: 50px; padding: 16px; position: fixed; z-index: 999; left: 50%; bottom: 30px; transform: translateX(-50%); }
+        #toast.show { visibility: visible; animation: fadein 0.5s, fadeout 0.5s 2.5s; }
+        @keyframes fadein { from {bottom: 0; opacity: 0;} to {bottom: 30px; opacity: 1;} }
+        @keyframes fadeout { from {bottom: 30px; opacity: 1;} to {bottom: 0; opacity: 0;} }
+
+        /* THEMES */
+        .p-profile-img { width: 100px; height: 100px; border-radius: 50%; object-fit: cover; margin-bottom: 10px; border: 3px solid white; }
+        .p-name { font-size: 20px; font-weight: bold; margin-bottom: 5px; }
+        .p-bio { font-size: 14px; opacity: 0.8; margin-bottom: 15px; text-align: center; }
+        .p-link-card { width: 100%; padding: 12px; margin-bottom: 10px; border-radius: 30px; text-align: center; text-decoration: none; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 10px; transition: transform 0.2s; }
+        .p-link-card:hover { transform: scale(1.02); }
+        
+        .theme-dark { background: #121212; color: white; }
+        .theme-dark .p-link-card { background: #333; color: white; }
+        .theme-neon { background: #000; color: #0f0; }
+        .theme-neon .p-link-card { border: 1px solid #0f0; color: #0f0; box-shadow: 0 0 10px #0f0; background: transparent; }
+        .theme-snow { background: #f3f4f6; color: #1f2937; }
+        .theme-snow .p-link-card { background: white; color: #1f2937; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+
+        input[type="file"] { padding: 10px; background: var(--primary); cursor: pointer; }
+
+        /* LOADING SPINNER */
+        .loading-spinner {
+            width: 50px; height: 50px;
+            border: 4px solid rgba(255,255,255,0.2);
+            border-top: 4px solid var(--primary);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 50px auto;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        
+        .error-container {
+            text-align: center;
+            padding: 40px;
+            color: white;
+        }
+        .error-container h2 { margin-bottom: 15px; color: #ef4444; }
+        .error-container p { opacity: 0.7; margin-bottom: 20px; }
+        .error-container a { color: var(--primary); text-decoration: none; }
+
+        @media (max-width: 768px) { 
+            #dashboard { flex-direction: column; height: auto; } 
+            .editor-panel { width: 100%; height: auto; border-right: none; padding-bottom: 50px; } 
+            .preview-panel { width: 100%; height: auto; padding: 40px 20px; position: relative; background: #111; }
+            .phone-mockup { width: 100%; height: 600px; border: 5px solid #333; }
+            body { overflow-y: auto; } 
+        }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="toast"><span id="toast-msg">Success</span></div>
+
+    <!-- AUTH -->
+    <div id="auth-screen">
+        <div class="auth-box">
+            <h1 style="color:var(--primary)">Link-Hub</h1>
+            <input type="email" id="email" placeholder="Email">
+            <input type="password" id="password" placeholder="Password">
+            <button class="btn-primary" onclick="loginUser()">Login</button>
+            <button style="margin-top:10px; background:transparent; color:var(--primary); border:1px solid var(--primary)" onclick="registerUser()">Create Account</button>
+            <p id="msg" style="color:red; font-size:12px; margin-top:10px;"></p>
+        </div>
+    </div>
+
+    <!-- DASHBOARD -->
+    <div id="dashboard" class="hidden">
+        <div class="editor-panel">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <h3>Editor</h3>
+                <button onclick="copyLink()" style="width:auto; padding:5px 10px; background:#10b981; color:white; border-radius:20px;">🔗 Copy Link</button>
+            </div>
+            
+            <div class="card">
+                <label>Profile Image (Auto-Compress)</label>
+                <!-- Image Input -->
+                <input type="file" id="imgInput" accept="image/*" onchange="handleImageUpload()">
+                <input type="text" id="pName" placeholder="Your Name" oninput="updatePreview()">
+                <input type="text" id="pBio" placeholder="Short Bio" oninput="updatePreview()">
+            </div>
+
+            <div class="card" style="display:flex; gap:10px;">
+                <button onclick="setTheme('theme-dark')" style="background:#333; width:40px; height:40px; border-radius:50%; border:2px solid #555"></button>
+                <button onclick="setTheme('theme-neon')" style="background:#000; border:2px solid #0f0; width:40px; height:40px; border-radius:50%;"></button>
+                <button onclick="setTheme('theme-snow')" style="background:#fff; width:40px; height:40px; border-radius:50%; border:2px solid #ccc"></button>
+            </div>
+
+            <div class="card">
+                <div id="links-container"></div>
+                <button class="btn-primary" onclick="addLinkInput()">+ Add Link</button>
+            </div>
+            <button class="btn-primary" style="margin-top:20px;" onclick="saveProfile()">💾 Save Changes</button>
+            <button onclick="auth.signOut()" style="margin-top:10px; width:100%; background:#ef4444; color:white; padding:10px; border-radius:8px; border:none; cursor:pointer;">Logout</button>
+        </div>
+
+        <div class="preview-panel">
+            <h4 style="color:#aaa; margin-bottom:10px; display:none;" class="mobile-hint">Live Preview ↓</h4>
+            <div class="phone-mockup">
+                <div id="phone-screen" class="phone-screen theme-dark">
+                    <img src="https://via.placeholder.com/100" id="prev-img" class="p-profile-img" onerror="this.src='https://via.placeholder.com/100'">
+                    <div id="prev-name" class="p-name">Name</div>
+                    <div id="prev-bio" class="p-bio">Bio</div>
+                    <div id="prev-links" style="width:100%"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PUBLIC VIEW -->
+    <div id="public-view">
+        <div id="public-container" class="public-container theme-dark">
+            <!-- Loading state -->
+            <div id="loading-state">
+                <div class="loading-spinner"></div>
+                <p style="text-align:center; opacity:0.7;">Loading profile...</p>
+            </div>
+            <!-- Profile content (hidden initially) -->
+            <div id="profile-content" style="display:none; width:100%; display:flex; flex-direction:column; align-items:center;">
+                <img src="" id="pub-img" class="p-profile-img" onerror="this.src='https://via.placeholder.com/100'">
+                <div id="pub-name" class="p-name"></div>
+                <div id="pub-bio" class="p-bio"></div>
+                <div id="pub-links" style="width:100%"></div>
+                <div style="margin-top:auto; font-size:12px; opacity:0.6; padding-bottom:20px;">Made with Link-Hub</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIG ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyCIUkc7R1cTGMHrnbnOnT0N_QOEVH7jJoY",
+            authDomain: "link-hub-8784e.firebaseapp.com",
+            projectId: "link-hub-8784e",
+            storageBucket: "link-hub-8784e.firebasestorage.app",
+            messagingSenderId: "785972467938",
+            appId: "1:785972467938:web:a5eb9a4fb37267220d66bb",
+            measurementId: "G-BQNY02RFXY"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+
+        let currentUser = null;
+        let currentTheme = 'theme-dark';
+        let profileImageBase64 = "https://via.placeholder.com/100";
+
+        // --- URL CHECK ---
+        const urlParams = new URLSearchParams(window.location.search);
+        const publicId = urlParams.get('id');
+
+        if (publicId) {
+            // PUBLIC VIEW MODE - No login required
+            document.getElementById('auth-screen').classList.add('hidden');
+            document.getElementById('dashboard').classList.add('hidden');
+            document.getElementById('public-view').style.display = 'flex';
+            loadPublicProfile(publicId);
+        } else {
+            // EDITOR MODE - Login required
+            auth.onAuthStateChanged(u => {
+                if(u) { 
+                    currentUser = u; 
+                    document.getElementById('auth-screen').classList.add('hidden'); 
+                    document.getElementById('dashboard').classList.remove('hidden'); 
+                    loadData(); 
+                } else { 
+                    document.getElementById('auth-screen').classList.remove('hidden'); 
+                    document.getElementById('dashboard').classList.add('hidden'); 
+                }
+            });
+        }
+
+        function showToast(msg) {
+            const x = document.getElementById("toast"); 
+            document.getElementById("toast-msg").innerText = msg;
+            x.className = "show"; 
+            setTimeout(() => x.className = x.className.replace("show", ""), 3000);
+        }
+
+        // --- AUTH ---
+        function loginUser() { 
+            const e = document.getElementById('email').value;
+            const p = document.getElementById('password').value;
+            if(!e || !p) {
+                document.getElementById('msg').innerText = "Please enter email and password";
+                return;
+            }
+            auth.signInWithEmailAndPassword(e, p).catch(err => document.getElementById('msg').innerText = err.message); 
+        }
+        
+        function registerUser() { 
+            const e = document.getElementById('email').value;
+            const p = document.getElementById('password').value;
+            if(!e || !p) {
+                document.getElementById('msg').innerText = "Please enter email and password";
+                return;
+            }
+            if(p.length < 6) {
+                document.getElementById('msg').innerText = "Password must be at least 6 characters";
+                return;
+            }
+            auth.createUserWithEmailAndPassword(e, p).catch(err => document.getElementById('msg').innerText = err.message); 
+        }
+
+        // --- IMAGE LOGIC (AUTO-COMPRESSOR) ---
+        function handleImageUpload() {
+            const file = document.getElementById('imgInput').files[0];
+            if (!file) return;
+
+            // Check file size (max 5MB)
+            if(file.size > 5 * 1024 * 1024) {
+                showToast("Image too large! Max 5MB");
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.src = e.target.result;
+                
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d');
+                    
+                    // Resize Logic (Max Width 300px)
+                    const maxWidth = 300;
+                    const scaleSize = maxWidth / img.width;
+                    canvas.width = maxWidth;
+                    canvas.height = img.height * scaleSize;
+                    
+                    // Draw compressed image
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    
+                    // Convert to Base64 (JPEG at 70% quality)
+                    profileImageBase64 = canvas.toDataURL('image/jpeg', 0.7);
+                    
+                    // Show Preview
+                    document.getElementById('prev-img').src = profileImageBase64;
+                    showToast("Image Compressed & Ready!");
+                }
+                
+                img.onerror = function() {
+                    showToast("Error loading image!");
+                }
+            };
+            reader.onerror = function() {
+                showToast("Error reading file!");
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // --- EDITOR ---
+        function addLinkInput(title='', url='') {
+            const div = document.createElement('div'); 
+            div.className = 'link-item';
+            div.innerHTML = `<input type="text" placeholder="Title" value="${escapeHtml(title)}" class="l-title" oninput="updatePreview()"><input type="text" placeholder="URL" value="${escapeHtml(url)}" class="l-url" oninput="updatePreview()"><i class="fas fa-trash" style="color:red; cursor:pointer" onclick="this.parentElement.remove(); updatePreview()"></i>`;
+            document.getElementById('links-container').appendChild(div);
+            updatePreview();
+        }
+        
+        // Escape HTML to prevent XSS
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text || '';
+            return div.innerHTML;
+        }
+        
+        function setTheme(t) { 
+            currentTheme = t; 
+            document.getElementById('phone-screen').className = `phone-screen ${t}`; 
+        }
+        
+        function updatePreview() {
+            document.getElementById('prev-name').innerText = document.getElementById('pName').value || "Name";
+            document.getElementById('prev-bio').innerText = document.getElementById('pBio').value || "Bio";
+            const container = document.getElementById('prev-links'); 
+            container.innerHTML = '';
+            document.querySelectorAll('.link-item').forEach(item => {
+                const t = item.querySelector('.l-title').value;
+                const u = item.querySelector('.l-url').value;
+                if(t) {
+                    let icon = 'fas fa-link';
+                    const titleLower = t.toLowerCase();
+                    if(titleLower.includes('insta')) icon = 'fab fa-instagram';
+                    else if(titleLower.includes('youtube')) icon = 'fab fa-youtube';
+                    else if(titleLower.includes('whatsapp')) icon = 'fab fa-whatsapp';
+                    else if(titleLower.includes('twitter') || titleLower.includes('x')) icon = 'fab fa-twitter';
+                    else if(titleLower.includes('facebook')) icon = 'fab fa-facebook';
+                    else if(titleLower.includes('linkedin')) icon = 'fab fa-linkedin';
+                    else if(titleLower.includes('tiktok')) icon = 'fab fa-tiktok';
+                    else if(titleLower.includes('telegram')) icon = 'fab fa-telegram';
+                    else if(titleLower.includes('github')) icon = 'fab fa-github';
+                    else if(titleLower.includes('discord')) icon = 'fab fa-discord';
+                    
+                    const linkCard = document.createElement('a');
+                    linkCard.href = u;
+                    linkCard.target = '_blank';
+                    linkCard.className = 'p-link-card';
+                    linkCard.innerHTML = `<i class="${icon}"></i> ${escapeHtml(t)}`;
+                    container.appendChild(linkCard);
+                }
+            });
+        }
+
+        function saveProfile() {
+            if(!currentUser) {
+                showToast("Please login first!");
+                return;
+            }
+            
+            const links = [];
+            document.querySelectorAll('.link-item').forEach(i => {
+                const title = i.querySelector('.l-title').value.trim();
+                const url = i.querySelector('.l-url').value.trim();
+                if(title || url) {
+                    links.push({ title: title, url: url });
+                }
+            });
+            
+            db.collection('users').doc(currentUser.uid).set({
+                name: document.getElementById('pName').value.trim(),
+                bio: document.getElementById('pBio').value.trim(),
+                img: profileImageBase64,
+                theme: currentTheme,
+                links: links,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }, { merge: true })
+            .then(() => showToast("Saved Successfully!"))
+            .catch(err => {
+                console.error("Save error:", err);
+                showToast("Error saving: " + err.message);
+            });
+        }
+
+        function loadData() {
+            db.collection('users').doc(currentUser.uid).get()
+            .then(doc => {
+                if(doc.exists) {
+                    const d = doc.data();
+                    document.getElementById('pName').value = d.name || '';
+                    document.getElementById('pBio').value = d.bio || '';
+                    profileImageBase64 = d.img || "https://via.placeholder.com/100";
+                    document.getElementById('prev-img').src = profileImageBase64;
+                    setTheme(d.theme || 'theme-dark');
+                    document.getElementById('links-container').innerHTML = '';
+                    if(d.links && d.links.length > 0) {
+                        d.links.forEach(l => addLinkInput(l.title, l.url));
+                    } else {
+                        addLinkInput();
+                    }
+                    updatePreview();
+                } else { 
+                    addLinkInput(); 
+                }
+            })
+            .catch(err => {
+                console.error("Load error:", err);
+                showToast("Error loading data");
+                addLinkInput();
+            });
+        }
+
+        function copyLink() {
+            if(!currentUser) {
+                showToast("Please login first!");
+                return;
+            }
+            const url = window.location.href.split('?')[0] + '?id=' + currentUser.uid;
+            navigator.clipboard.writeText(url)
+            .then(() => showToast("Link Copied! Share it with anyone 🎉"))
+            .catch(() => {
+                // Fallback for older browsers
+                const textArea = document.createElement('textarea');
+                textArea.value = url;
+                document.body.appendChild(textArea);
+                textArea.select();
+                document.execCommand('copy');
+                document.body.removeChild(textArea);
+                showToast("Link Copied!");
+            });
+        }
+
+        // --- PUBLIC PROFILE (NO LOGIN REQUIRED) ---
+        function loadPublicProfile(uid) {
+            const loadingEl = document.getElementById('loading-state');
+            const contentEl = document.getElementById('profile-content');
+            const containerEl = document.getElementById('public-container');
+            
+            db.collection('users').doc(uid).get()
+            .then(doc => {
+                if (doc.exists) {
+                    const d = doc.data();
+                    
+                    // Apply theme
+                    containerEl.className = `public-container ${d.theme || 'theme-dark'}`;
+                    
+                    // Set profile image
+                    const pubImg = document.getElementById('pub-img');
+                    if(d.img && d.img.length > 100) {
+                        pubImg.src = d.img;
+                    } else {
+                        pubImg.src = "https://via.placeholder.com/100";
+                    }
+                    
+                    // Set name and bio
+                    document.getElementById('pub-name').innerText = d.name || 'Anonymous';
+                    document.getElementById('pub-bio').innerText = d.bio || '';
+                    
+                    // Build links
+                    const linksContainer = document.getElementById('pub-links');
+                    linksContainer.innerHTML = '';
+                    
+                    if(d.links && d.links.length > 0) {
+                        d.links.forEach(l => {
+                            if(l.title) {
+                                let icon = 'fas fa-link';
+                                const titleLower = l.title.toLowerCase();
+                                if(titleLower.includes('insta')) icon = 'fab fa-instagram';
+                                else if(titleLower.includes('youtube')) icon = 'fab fa-youtube';
+                                else if(titleLower.includes('whatsapp')) icon = 'fab fa-whatsapp';
+                                else if(titleLower.includes('twitter') || titleLower.includes('x')) icon = 'fab fa-twitter';
+                                else if(titleLower.includes('facebook')) icon = 'fab fa-facebook';
+                                else if(titleLower.includes('linkedin')) icon = 'fab fa-linkedin';
+                                else if(titleLower.includes('tiktok')) icon = 'fab fa-tiktok';
+                                else if(titleLower.includes('telegram')) icon = 'fab fa-telegram';
+                                else if(titleLower.includes('github')) icon = 'fab fa-github';
+                                else if(titleLower.includes('discord')) icon = 'fab fa-discord';
+                                
+                                const linkCard = document.createElement('a');
+                                linkCard.href = l.url || '#';
+                                linkCard.target = '_blank';
+                                linkCard.rel = 'noopener noreferrer';
+                                linkCard.className = 'p-link-card';
+                                linkCard.innerHTML = `<i class="${icon}"></i> ${escapeHtml(l.title)}`;
+                                linksContainer.appendChild(linkCard);
+                            }
+                        });
+                    }
+                    
+                    // Hide loading, show content
+                    loadingEl.style.display = 'none';
+                    contentEl.style.display = 'flex';
+                    
+                } else {
+                    showPublicError("Profile Not Found", "This profile doesn't exist or has been removed.");
+                }
+            })
+            .catch(err => {
+                console.error("Public profile error:", err);
+                
+                // Check if it's a permission error
+                if(err.code === 'permission-denied') {
+                    showPublicError(
+                        "Access Error", 
+                        "⚠️ Firebase Security Rules issue detected!<br><br>" +
+                        "<strong>Admin Fix Required:</strong><br>" +
+                        "Go to Firebase Console → Firestore → Rules and update to:<br><br>" +
+                        "<code style='background:#333;padding:10px;display:block;text-align:left;font-size:12px;border-radius:5px;'>" +
+                        "rules_version = '2';<br>" +
+                        "service cloud.firestore {<br>" +
+                        "&nbsp;&nbsp;match /databases/{database}/documents {<br>" +
+                        "&nbsp;&nbsp;&nbsp;&nbsp;match /users/{userId} {<br>" +
+                        "&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;allow read: if true;<br>" +
+                        "&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;allow write: if request.auth != null && request.auth.uid == userId;<br>" +
+                        "&nbsp;&nbsp;&nbsp;&nbsp;}<br>" +
+                        "&nbsp;&nbsp;}<br>" +
+                        "}</code>"
+                    );
+                } else {
+                    showPublicError("Error Loading Profile", "Something went wrong. Please try again later.");
+                }
+            });
+        }
+        
+        function showPublicError(title, message) {
+            document.getElementById('public-container').innerHTML = `
+                <div class="error-container">
+                    <h2>${title}</h2>
+                    <p>${message}</p>
+                    <a href="${window.location.href.split('?')[0]}">← Go to Link-Hub</a>
+                </div>
+            `;
+        }
+    </script>
+</body>
+</html>
